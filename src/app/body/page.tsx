@@ -1,10 +1,13 @@
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import BodyMetricsView from "@/components/BodyMetricsView";
 
 export const dynamic = "force-dynamic";
 
 export default async function BodyPage() {
+  const profile = await getProfile();
   const metrics = await prisma.bodyMetric.findMany({
+    where: { profile },
     orderBy: { date: "desc" },
     select: {
       id: true,

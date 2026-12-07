@@ -4,6 +4,10 @@ import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import RestTimer from "@/components/RestTimer";
 import { ActiveWorkoutProvider } from "@/components/ActiveWorkoutProvider";
+import ProfileSwitcher from "@/components/ProfileSwitcher";
+import { getProfile, PROFILES } from "@/lib/profile";
+import Link from "next/link";
+import { Dumbbell } from "lucide-react";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -26,31 +30,35 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0d18",
+  themeColor: "#111b19",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const profile = await getProfile();
+
   return (
     <html lang="vi" className={`dark ${inter.variable}`}>
       <body className="min-h-dvh font-sans">
-        <ActiveWorkoutProvider>
-          <main 
-            className="mx-auto w-full max-w-2xl px-3 pb-nav-safe sm:px-4"
-            style={{
-              paddingTop: "calc(env(safe-area-inset-top, 0px) + 16px)",
-            }}
-          >
-            {children}
-          </main>
+        <header className="relative z-10 pt-safe">
+          <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-2 px-3 pb-4 pt-2 sm:px-6 sm:pb-6">
+            <Link href="/" className="inline-flex items-center gap-2.5 text-sm font-bold tracking-tight sm:text-base">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground">
+                <Dumbbell aria-hidden className="h-5 w-5" />
+              </span>
+              Gym Tracker
+            </Link>
+            <ProfileSwitcher active={profile} profiles={PROFILES} />
+          </div>
+        </header>
+        <ActiveWorkoutProvider key={profile} profile={profile}>
+          <main className="relative mx-auto w-full max-w-4xl px-3 pb-nav-safe sm:px-6">{children}</main>
           <RestTimer />
           <BottomNav />
         </ActiveWorkoutProvider>

@@ -2,8 +2,8 @@
 set -e
 
 echo "→ [1/3] Đồng bộ database schema..."
-npx prisma db push --skip-generate --accept-data-loss=false 2>/dev/null \
-  || npx prisma db push --skip-generate
+npx prisma db execute --schema prisma/schema.prisma --file prisma/add-profiles.sql
+npx prisma db push --skip-generate
 
 echo "→ [2/3] Kiểm tra dữ liệu ban đầu..."
 EXERCISE_COUNT=$(node -e "
@@ -11,7 +11,7 @@ const { PrismaClient } = require('@prisma/client');
 (async () => {
   const p = new PrismaClient();
   try {
-    const c = await p.exercise.count();
+    const c = await p.exercise.count({ where: { profile: 'ADMIN1' } });
     console.log(c);
   } catch (e) {
     console.log(0);

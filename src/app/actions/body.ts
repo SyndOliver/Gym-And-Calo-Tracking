@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 import { generateNutritionPlan, type NutritionPlanResult } from "@/lib/gemini";
 
@@ -24,14 +25,14 @@ export async function addBodyMetric(data: {
   skeletalMuscleKg?: number | null;
   notes?: string;
 }) {
-  const bm = await prisma.bodyMetric.create({ data: { ...data, date: data.date ?? new Date() } });
+  const bm = await prisma.bodyMetric.create({ data: { ...data, profile: await getProfile(), date: data.date ?? new Date() } });
   revalidatePath("/body");
   revalidatePath("/stats");
   return bm;
 }
 
 export async function deleteBodyMetric(id: string) {
-  await prisma.bodyMetric.delete({ where: { id } });
+  await prisma.bodyMetric.delete({ where: { id, profile: await getProfile() } });
   revalidatePath("/body");
   revalidatePath("/stats");
 }
@@ -40,7 +41,7 @@ export async function suggestNutritionGoal(metricId: string): Promise<
   { ok: true; data: NutritionPlanResult } | { ok: false; error: string }
 > {
   try {
-    const m = await prisma.bodyMetric.findUnique({ where: { id: metricId } });
+    const m = await prisma.bodyMetric.findUnique({ where: { id: metricId, profile: await getProfile() } });
     if (!m) throw new Error("Không tìm thấy bản ghi chỉ số");
     const result = await generateNutritionPlan({
       weight: m.weight,
@@ -60,7 +61,7 @@ export async function suggestNutritionGoalFromLatest(): Promise<
   { ok: true; data: NutritionPlanResult } | { ok: false; error: string }
 > {
   try {
-    const latest = await prisma.bodyMetric.findFirst({ orderBy: { date: "desc" } });
+    const latest = await prisma.bodyMetric.findFirst({ where: { profile: await getProfile() }, orderBy: { date: "desc" } });
     if (!latest) {
       throw new Error("Chưa có chỉ số cơ thể nào. Vui lòng thêm chỉ số cơ thể trước tại trang /body.");
     }

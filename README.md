@@ -11,6 +11,8 @@
 - 📊 **Thống kê & PR** - Biểu đồ volume 30 ngày, top Personal Records, e1RM
 - 📅 **Lịch tập** - Xem lịch theo tháng, hiển thị nhóm cơ tập từng ngày
 - ⚖️ **Body metrics** - Theo dõi cân nặng, body fat, số đo cơ thể + biểu đồ tiến triển
+- 🍽️ **Dinh dưỡng** - Ghi món ăn, theo dõi calo, macro và lượng nước. Nhập tay hoặc dùng AI để ước tính từ tên món hay ảnh.
+- 👥 **Hai hồ sơ** - Chuyển Admin 1 và Admin 2 ở đầu trang. Dữ liệu hiện có thuộc Admin 1. Admin 2 bắt đầu với thư viện và nhật ký trống.
 - 🔥 **Streak** - Đếm chuỗi ngày tập liên tiếp
 - 📱 **Mobile-first** - Tối ưu cho điện thoại, có thể cài như app (PWA)
 - 🌙 **Dark mode** - Giao diện tối hiện đại
@@ -30,8 +32,10 @@ docker compose up -d --build
 ```
 
 App chạy tại `http://localhost:3000`. Lần đầu chạy sẽ tự động:
-- Tạo database SQLite trong volume `gym_data`
-- Seed sẵn 213 bài tập + 6 template (Push/Pull/Legs, Upper/Lower, Full Body)
+- Tạo database PostgreSQL trong volume `pg_data`
+- Tạo dữ liệu mẫu cho Admin 1 gồm thư viện bài tập và 6 mẫu tập
+
+Khi nâng cấp, ứng dụng tự gán dữ liệu cũ cho Admin 1. Nếu chạy app trực tiếp bằng Node.js, dùng `npm run db:push` để áp dụng cùng bản cập nhật schema.
 
 ### Đổi port
 
@@ -44,18 +48,17 @@ TZ=Asia/Ho_Chi_Minh
 
 ### Backup dữ liệu
 
-Dữ liệu nằm trong Docker volume `gym_data`. Backup:
+Dùng `pg_dump` để sao lưu dữ liệu PostgreSQL:
 
 ```bash
-docker run --rm -v gym_data:/data -v $(pwd):/backup alpine \
-  tar czf /backup/gym-backup-$(date +%Y%m%d).tar.gz -C /data .
+docker compose exec -T postgres pg_dump -U admin -d gymdb_db > gym-backup.sql
 ```
 
-Restore:
+Để kiểm tra bản sao lưu, khôi phục vào một database trống:
 
 ```bash
-docker run --rm -v gym_data:/data -v $(pwd):/backup alpine \
-  tar xzf /backup/gym-backup-YYYYMMDD.tar.gz -C /data
+docker compose exec -T postgres createdb -U admin gym_restore
+docker compose exec -T postgres psql -U admin -d gym_restore < gym-backup.sql
 ```
 
 ### Xem logs
@@ -92,6 +95,10 @@ npm run dev
 
 App chạy tại `http://localhost:3000`.
 
+Trỏ `DATABASE_URL` tới PostgreSQL đang chạy. Nếu PostgreSQL chạy trong Docker trên WSL và Windows không truy cập được `localhost:5434`, lấy IP hiện tại bằng `wsl hostname -I` rồi cập nhật host trong `.env`.
+
+Để dùng AI dinh dưỡng, đặt `GROQ_API_KEY` trong `.env`. Model mặc định là `qwen/qwen3.8-27b`. Bạn luôn có thể nhập món và các chỉ số bằng tay.
+
 ### Scripts
 
 | Lệnh | Mô tả |
@@ -107,7 +114,7 @@ App chạy tại `http://localhost:3000`.
 
 - **Next.js 15** (App Router, Server Actions)
 - **TypeScript** + **Tailwind CSS**
-- **Prisma ORM** + **SQLite**
+- **Prisma ORM** + **PostgreSQL**
 - **Recharts** - biểu đồ
 - **Lucide Icons**
 
@@ -139,7 +146,7 @@ prisma/
 
 ## 🔐 Lưu ý bảo mật
 
-App **không có authentication**. Khi deploy public:
+Hai hồ sơ sử dụng chung quyền truy cập ứng dụng và chuyển được bằng nút trên giao diện. Khi deploy public:
 
 - Đặt sau **reverse proxy** (Nginx, Caddy, Traefik) với HTTP Basic Auth
 - Hoặc dùng **Cloudflare Tunnel + Access** để chỉ mình bạn truy cập

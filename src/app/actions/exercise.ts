@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 
 export async function createExercise(data: {
@@ -12,14 +13,14 @@ export async function createExercise(data: {
   videoUrl?: string;
 }) {
   const ex = await prisma.exercise.create({
-    data: { ...data, isCustom: true },
+    data: { ...data, isCustom: true, profile: await getProfile() },
   });
   revalidatePath("/exercises");
   return ex;
 }
 
 export async function deleteExercise(id: string) {
-  await prisma.exercise.delete({ where: { id } });
+  await prisma.exercise.delete({ where: { id, profile: await getProfile() } });
   revalidatePath("/exercises");
 }
 
@@ -34,7 +35,7 @@ export async function updateExercise(
     videoUrl?: string | null;
   }
 ) {
-  const ex = await prisma.exercise.update({ where: { id }, data });
+  const ex = await prisma.exercise.update({ where: { id, profile: await getProfile() }, data });
   revalidatePath("/exercises");
   revalidatePath(`/exercises/${id}`);
   return ex;
@@ -42,7 +43,7 @@ export async function updateExercise(
 
 export async function setExerciseVideo(id: string, videoUrl: string | null) {
   await prisma.exercise.update({
-    where: { id },
+    where: { id, profile: await getProfile() },
     data: { videoUrl: videoUrl?.trim() ? videoUrl.trim() : null },
   });
   revalidatePath("/exercises");
@@ -50,10 +51,11 @@ export async function setExerciseVideo(id: string, videoUrl: string | null) {
 }
 
 export async function analyzeExerciseProgress(exerciseId: string) {
+  const profile = await getProfile();
   const { analyzeExerciseData } = await import("@/lib/gemini");
 
   const exercise = await prisma.exercise.findUnique({
-    where: { id: exerciseId },
+    where: { id: exerciseId, profile },
     select: { name: true },
   });
   if (!exercise) throw new Error("Bài tập không tồn tại");
@@ -61,7 +63,7 @@ export async function analyzeExerciseProgress(exerciseId: string) {
   const sets = await prisma.setEntry.findMany({
     where: {
       isCompleted: true,
-      workoutExercise: { exerciseId },
+      workoutExercise: { exerciseId, workout: { profile } },
     },
     orderBy: { completedAt: "asc" },
     include: {

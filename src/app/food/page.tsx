@@ -1,4 +1,6 @@
+import { nutritionDay, nutritionDayKey } from "@/lib/nutrition-date";
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import PageHeader from "@/components/PageHeader";
 import FoodLogView from "@/components/FoodLogView";
 
@@ -9,23 +11,25 @@ type Props = {
 };
 
 export default async function FoodPage({ searchParams }: Props) {
+  const profile = await getProfile();
   const params = await searchParams;
 
-  const target = params.date ? new Date(params.date) : new Date();
-  target.setHours(0, 0, 0, 0);
-  const nextDay = new Date(target);
-  nextDay.setDate(nextDay.getDate() + 1);
+  const today = nutritionDayKey(new Date());
+  const selectedDate = params.date && nutritionDay(params.date) ? params.date : today;
+  const { start, end } = nutritionDay(selectedDate)!;
 
   const [logs, goal, templates, favorites] = await Promise.all([
     prisma.foodLog.findMany({
-      where: { date: { gte: target, lt: nextDay } },
+      where: { profile, date: { gte: start, lt: end } },
       orderBy: { date: "asc" },
     }),
     prisma.nutritionGoal.findFirst({
-      where: { date: { gte: target, lt: nextDay } },
+      where: { profile, date: { gte: start, lt: end } },
+      orderBy: { date: "asc" },
     }),
-    prisma.nutritionGoalTemplate.findMany(),
+    prisma.nutritionGoalTemplate.findMany({ where: { profile } }),
     prisma.favoriteMeal.findMany({
+      where: { profile },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -39,7 +43,7 @@ export default async function FoodPage({ searchParams }: Props) {
       />
       <FoodLogView
         initialLogs={logs}
-        initialDateISO={target.toISOString()}
+        initialDate={selectedDate}
         initialGoal={
           goal
             ? {

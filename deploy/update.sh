@@ -11,21 +11,13 @@ echo "→ Pull code mới..."
 git pull --ff-only
 
 echo "→ Backup database trước khi update..."
-mkdir -p backups
-docker run --rm \
-  -v pg_data:/data \
-  -v "$(pwd)/backups:/backup" \
-  alpine \
-  tar czf "/backup/auto-$(date +%Y%m%d-%H%M).tar.gz" -C /data .
+bash deploy/backup.sh
 
 echo "→ Build & deploy phiên bản mới..."
 docker compose up -d --build
 
 echo "→ Dọn image cũ..."
 docker image prune -f
-
-echo "→ Giữ 10 backup gần nhất..."
-ls -t backups/auto-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm
 
 echo "✓ Update hoàn thành!"
 docker compose ps

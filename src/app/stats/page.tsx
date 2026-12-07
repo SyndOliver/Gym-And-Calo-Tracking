@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import { Trophy, Calendar, TrendingUp, Dumbbell, Flame } from "lucide-react";
 import { calculate1RM, calculateVolume, formatRelativeDay, getMuscleGroupInfo } from "@/lib/utils";
 import VolumeChart from "@/components/VolumeChart";
@@ -9,6 +10,7 @@ import PageHeader from "@/components/PageHeader";
 export const dynamic = "force-dynamic";
 
 async function getStats() {
+  const profile = await getProfile();
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const weekStart = new Date(now);
@@ -17,23 +19,23 @@ async function getStats() {
 
   const [allFinished, last30, allSets, allMetrics] = await Promise.all([
     prisma.workout.findMany({
-      where: { finishedAt: { not: null } },
+      where: { profile, finishedAt: { not: null } },
       include: { exercises: { include: { sets: true, exercise: true } } },
     }),
     prisma.workout.findMany({
-      where: { finishedAt: { not: null }, startedAt: { gte: weekStart } },
+      where: { profile, finishedAt: { not: null }, startedAt: { gte: weekStart } },
       include: { exercises: { include: { sets: true, exercise: true } } },
       orderBy: { startedAt: "asc" },
     }),
     prisma.setEntry.findMany({
-      where: { isCompleted: true, weight: { not: null }, reps: { not: null } },
+      where: { workoutExercise: { workout: { profile } }, isCompleted: true, weight: { not: null }, reps: { not: null } },
       include: {
         workoutExercise: {
           include: { exercise: true, workout: true },
         },
       },
     }),
-    prisma.bodyMetric.findMany({ orderBy: { date: "asc" } }),
+    prisma.bodyMetric.findMany({ where: { profile }, orderBy: { date: "asc" } }),
   ]);
 
   // Personal records: max weight per exercise + max e1RM per exercise

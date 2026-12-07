@@ -9,19 +9,20 @@ cd "$(dirname "$0")/.."
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
-TIMESTAMP=$(date +%Y%m%d-%H%M)
+TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 
 mkdir -p "$BACKUP_DIR"
 
+BACKUP_FILE="$BACKUP_DIR/gym-${TIMESTAMP}.dump"
+TEMP_BACKUP=$(mktemp "$BACKUP_DIR/.gym-backup.XXXXXX")
+trap 'rm -f "$TEMP_BACKUP"' EXIT
+
 echo "→ Backup database..."
-docker run --rm \
-  -v pg_data:/data \
-  -v "$(realpath "$BACKUP_DIR"):/backup" \
-  alpine \
-  tar czf "/backup/gym-${TIMESTAMP}.tar.gz" -C /data .
+docker compose exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$TEMP_BACKUP"
+mv "$TEMP_BACKUP" "$BACKUP_FILE"
 
 echo "→ Xoá backup cũ hơn ${KEEP_DAYS} ngày..."
-find "$BACKUP_DIR" -name "gym-*.tar.gz" -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
+find "$BACKUP_DIR" -name "gym-*.dump" -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
 
-SIZE=$(du -h "$BACKUP_DIR/gym-${TIMESTAMP}.tar.gz" | cut -f1)
-echo "✓ Backup xong: gym-${TIMESTAMP}.tar.gz ($SIZE)"
+SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+echo "✓ Backup xong: $BACKUP_FILE ($SIZE)"

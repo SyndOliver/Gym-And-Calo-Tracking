@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import { ArrowRight, PlayCircle } from "lucide-react";
 import {
   formatRelativeDay,
@@ -14,18 +15,20 @@ import PageHeader from "@/components/PageHeader";
 export const dynamic = "force-dynamic";
 
 export default async function WorkoutListPage() {
+  const profile = await getProfile();
   const [active, all, templates] = await Promise.all([
     prisma.workout.findFirst({
-      where: { finishedAt: null },
+      where: { profile, finishedAt: null },
       orderBy: { startedAt: "desc" },
     }),
     prisma.workout.findMany({
-      where: { finishedAt: { not: null } },
+      where: { profile, finishedAt: { not: null } },
       orderBy: { startedAt: "desc" },
       take: 50,
       include: { exercises: { include: { exercise: true, sets: true } } },
     }),
     prisma.template.findMany({
+      where: { profile },
       orderBy: { createdAt: "asc" },
       include: { _count: { select: { exercises: true } } },
     }),

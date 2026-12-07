@@ -355,7 +355,7 @@ async function main() {
   for (const ex of exercises) {
     // Update videoUrl cho bài đã có nếu seed có cung cấp (để re-seed cập nhật được)
     await prisma.exercise.upsert({
-      where: { name: ex.name },
+      where: { profile_name: { profile: "ADMIN1", name: ex.name } },
       update: ex.videoUrl !== undefined ? { videoUrl: ex.videoUrl } : {},
       create: ex,
     });
@@ -363,7 +363,7 @@ async function main() {
   console.log(`✅ Đã thêm/cập nhật ${exercises.length} bài tập`);
 
   for (const tpl of templates) {
-    const existing = await prisma.template.findFirst({ where: { name: tpl.name } });
+    const existing = await prisma.template.findFirst({ where: { profile: "ADMIN1", name: tpl.name } });
     if (existing) {
       console.log(`⏭️  Template "${tpl.name}" đã tồn tại, bỏ qua`);
       continue;
@@ -378,7 +378,7 @@ async function main() {
 
     for (let i = 0; i < tpl.exercises.length; i++) {
       const item = tpl.exercises[i];
-      const exercise = await prisma.exercise.findUnique({ where: { name: item.name } });
+      const exercise = await prisma.exercise.findUnique({ where: { profile_name: { profile: "ADMIN1", name: item.name } } });
       if (!exercise) continue;
       await prisma.templateExercise.create({
         data: {

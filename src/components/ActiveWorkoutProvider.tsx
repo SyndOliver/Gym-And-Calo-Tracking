@@ -21,7 +21,8 @@ const ActiveWorkoutContext = createContext<Ctx | null>(null);
 
 const STORAGE_KEY = "gym-active-workout-id";
 
-export function ActiveWorkoutProvider({ children }: { children: React.ReactNode }) {
+export function ActiveWorkoutProvider({ children, profile }: { children: React.ReactNode; profile: "ADMIN1" | "ADMIN2" }) {
+  const storageKey = profile === "ADMIN1" ? STORAGE_KEY : STORAGE_KEY + "-admin2";
   const [activeWorkoutId, setActiveWorkoutIdState] = useState<string | null>(null);
   const [rest, setRest] = useState<RestTimerState>({ isRunning: false, remaining: 0, initial: 0 });
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -30,15 +31,15 @@ export function ActiveWorkoutProvider({ children }: { children: React.ReactNode 
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(storageKey);
     if (stored) setActiveWorkoutIdState(stored);
-  }, []);
+  }, [storageKey]);
 
   const setActiveWorkoutId = useCallback((id: string | null) => {
     setActiveWorkoutIdState(id);
-    if (id) localStorage.setItem(STORAGE_KEY, id);
-    else localStorage.removeItem(STORAGE_KEY);
-  }, []);
+    if (id) localStorage.setItem(storageKey, id);
+    else localStorage.removeItem(storageKey);
+  }, [storageKey]);
 
   // ==================== Wake Lock API ====================
   // Giữ màn hình sáng khi đang có buổi tập hoạt động hoặc rest timer đang chạy

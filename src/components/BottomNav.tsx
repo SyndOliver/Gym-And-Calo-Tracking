@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/", label: "Trang chủ", icon: Home },
-  { href: "/workout", label: "Tập", icon: Dumbbell },
+  { href: "/workout", label: "Buổi tập", icon: Dumbbell },
   { href: "/exercises", label: "Bài tập", icon: BookOpen },
   { href: "/food", label: "Dinh dưỡng", icon: Utensils },
   { href: "/calendar", label: "Lịch", icon: Calendar },
@@ -19,13 +19,10 @@ export default function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 pb-safe"
-      style={{
-        background:
-          "linear-gradient(to top, rgb(10 13 24 / 0.95) 0%, rgb(10 13 24 / 0.85) 60%, rgb(10 13 24 / 0) 100%)",
-      }}
+      aria-label="?i?u h??ng ch?nh"
+      className="fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background/95 to-transparent pb-safe"
     >
-      <div className="mx-auto w-full max-w-2xl px-3 sm:px-4">
+      <div className="mx-auto w-full max-w-2xl px-2 sm:px-4">
         <div className="glass mx-auto flex items-stretch justify-around rounded-2xl border border-border/80 px-1 py-1 shadow-2xl shadow-black/40">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -37,7 +34,7 @@ export default function BottomNav() {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "tappable group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors",
+                  "tappable group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 min-h-12 py-2 text-center text-[10px] sm:text-xs font-medium transition-colors",
                   isActive
                     ? "text-primary-foreground"
                     : "text-muted hover:text-foreground"
@@ -46,7 +43,7 @@ export default function BottomNav() {
                 {isActive && (
                   <span
                     aria-hidden
-                    className="absolute inset-0 -z-0 rounded-xl bg-gradient-to-br from-primary to-accent opacity-90 shadow-lg shadow-primary/30 animate-scale-in"
+                    className="absolute inset-0 -z-0 rounded-xl bg-gradient-to-br from-primary to-primary/85 animate-scale-in"
                   />
                 )}
                 <Icon

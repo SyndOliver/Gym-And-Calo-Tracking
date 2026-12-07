@@ -163,14 +163,6 @@ const MEAL_TYPE_LABEL: Record<string, string> = {
 
 const MEAL_ORDER = ["breakfast", "lunch", "dinner", "snack", "other"] as const;
 
-function toDateInputValue(dateLike: Date | string): string {
-  const d = new Date(dateLike);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 function parseNullableNumber(v: string): number | undefined {
   if (v.trim() === "") return undefined;
   const n = Number(v);
@@ -258,13 +250,13 @@ type FavoriteMealItem = {
 
 export default function FoodLogView({
   initialLogs,
-  initialDateISO,
+  initialDate,
   initialGoal,
   initialTemplates,
   initialFavorites = [],
 }: {
   initialLogs: FoodLog[];
-  initialDateISO: string;
+  initialDate: string;
   initialGoal: NutritionGoal | null;
   initialTemplates: NutritionGoalTemplate[];
   initialFavorites?: FavoriteMealItem[];
@@ -276,7 +268,7 @@ export default function FoodLogView({
   const streamRef = useRef<MediaStream | null>(null);
 
   const [logs, setLogs] = useState<FoodLog[]>(initialLogs);
-  const [selectedDate, setSelectedDate] = useState(toDateInputValue(initialDateISO));
+  const [selectedDate, setSelectedDate] = useState(initialDate);
   const [draft, setDraft] = useState<FoodDraft>(EMPTY_DRAFT);
   const [mealType, setMealType] = useState("other");
   const [notes, setNotes] = useState("");
@@ -336,8 +328,8 @@ export default function FoodLogView({
   }, [initialLogs]);
 
   useEffect(() => {
-    setSelectedDate(toDateInputValue(initialDateISO));
-  }, [initialDateISO]);
+    setSelectedDate(initialDate);
+  }, [initialDate]);
 
   useEffect(() => {
     setGoalDraft({
@@ -552,7 +544,7 @@ export default function FoodLogView({
 
   async function handleOpenCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Trình duyệt không hỗ trợ mở camera trực tiếp.");
+      setCameraError("Camera trực tiếp cần HTTPS hoặc localhost. Bạn có thể chụp bằng điện thoại rồi chọn Tải ảnh.");
       return;
     }
 
@@ -940,8 +932,8 @@ export default function FoodLogView({
     setIsLoggingWater(true);
     setError(null);
     try {
-      await logWater(selectedDate, ml);
-      setWaterLog((prev) => Math.min(10000, Math.max(0, prev + ml)));
+      const savedAmount = await logWater(selectedDate, ml);
+      setWaterLog(savedAmount);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không ghi được lượng nước");
     } finally {
@@ -951,6 +943,10 @@ export default function FoodLogView({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        <a className="btn btn-primary" href="#them-mon">Thêm món ăn</a>
+        <a className="btn btn-secondary" href="#nhat-ky-mon">Xem nhật ký</a>
+      </div>
       <section className="card space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -1193,7 +1189,7 @@ export default function FoodLogView({
                 />
               )}
               {error && (
-                <div className="rounded-lg border border-danger/50 bg-danger/10 p-2 text-sm text-danger">{error}</div>
+                <div role="alert" className="rounded-lg border border-danger/50 bg-danger/10 p-2 text-sm text-danger">{error}</div>
               )}
             </div>
           </div>
@@ -1209,10 +1205,10 @@ export default function FoodLogView({
           </h2>
           <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 sm:-mx-4 px-3 sm:px-4 pb-1">
             {favorites.map((fav) => (
+              <div key={fav.id} className="group relative shrink-0 min-w-[150px] max-w-[190px]">
               <button
-                key={fav.id}
                 type="button"
-                className="group relative flex-shrink-0 rounded-xl border border-border bg-surface/50 hover:bg-surface hover:border-yellow-500/40 p-2.5 text-left transition-all min-w-[140px] max-w-[180px]"
+                className="w-full rounded-xl border border-border bg-surface/50 p-2.5 pr-10 text-left transition-colors hover:border-primary/40 hover:bg-surface"
                 onClick={() => {
                   setDraft({
                     name: fav.name,
@@ -1229,11 +1225,20 @@ export default function FoodLogView({
                   setAiBaseWeight(null);
                   setAiBaseNutrition(null);
                   setWeightOverride("");
+                  document.getElementById("food-name")?.focus();
                 }}
               >
+                <div className="text-sm font-medium truncate">{fav.name}</div>
+                <div className="text-[11px] text-muted mt-0.5">
+                  {fav.calories != null ? `${Math.round(fav.calories)} kcal` : "—"}
+                  {fav.protein != null ? ` · ${Math.round(fav.protein)}g P` : ""}
+                </div>
+              </button>
                 <button
                   type="button"
-                  className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 h-5 w-5 rounded-full bg-danger/20 text-danger flex items-center justify-center transition-opacity hover:bg-danger/40"
+                  aria-label={"Xóa khỏi món yêu thích: " + fav.name}
+                  disabled={savingFavId === fav.id}
+                  className="absolute top-1 right-1 h-8 w-8 rounded-full bg-danger/20 text-danger flex items-center justify-center transition-opacity hover:bg-danger/40"
                   onClick={async (e) => {
                     e.stopPropagation();
                     if (!confirm(`Xóa "${fav.name}" khỏi yêu thích?`)) return;
@@ -1241,36 +1246,36 @@ export default function FoodLogView({
                     try {
                       await deleteFavoriteMeal(fav.id);
                       setFavorites((prev) => prev.filter((f) => f.id !== fav.id));
-                    } catch { /* ignore */ }
+                    } catch {
+                      setError("Không xóa được món yêu thích.");
+                    }
                     setSavingFavId(null);
                   }}
                 >
                   <X className="h-3 w-3" />
                 </button>
-                <div className="text-sm font-medium truncate">{fav.name}</div>
-                <div className="text-[11px] text-muted mt-0.5">
-                  {fav.calories != null ? `${Math.round(fav.calories)} kcal` : "—"}
-                  {fav.protein != null ? ` · ${Math.round(fav.protein)}g P` : ""}
-                </div>
-              </button>
+              </div>
             ))}
           </div>
         </section>
       )}
 
-      <section className="card space-y-3 card-glow">
-        <div className="flex items-start justify-between gap-3">
+      <section id="them-mon" className="card space-y-3 card-glow scroll-mt-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-base font-semibold">Thêm món ăn bằng AI</h2>
+            <h2 className="text-lg font-semibold">Thêm món ăn</h2>
             <p className="text-xs text-muted">
-              Chụp hoặc tải ảnh bữa ăn, AI sẽ ước tính calories/protein/fat/carbs.
+              Nhập tay hoặc dùng AI để ước tính calo và các chất dinh dưỡng.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handleOpenCamera} className="btn btn-secondary" disabled={isAnalyzing || isStartingCamera || isCameraOpen}>
+              <Camera className="h-4 w-4" /> Camera
+            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="btn btn-ghost !py-2"
+              className="btn btn-secondary"
               disabled={isAnalyzing}
             >
               <ImagePlus className="h-4 w-4" /> Tải ảnh
@@ -1326,26 +1331,10 @@ export default function FoodLogView({
           {/* Food name + meal type */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1">
-              <label className="text-xs text-muted flex items-center justify-between">
-                <span>Tên món</span>
-                {draft.name.trim().length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleAnalyzeText}
-                    disabled={isAnalyzing}
-                    className="text-[11px] text-primary font-semibold hover:underline inline-flex items-center gap-1 transition-all"
-                  >
-                    {isAnalyzing ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-3 w-3" />
-                    )}
-                    Phân tích bằng AI
-                  </button>
-                )}
-              </label>
+              <label htmlFor="food-name" className="text-sm text-muted">Tên món</label>
               <div className="flex items-center gap-2">
                 <input
+                  id="food-name"
                   type="text"
                   value={draft.name}
                   onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
@@ -1365,14 +1354,14 @@ export default function FoodLogView({
                     ) : (
                       <Sparkles className="h-3.5 w-3.5" />
                     )}
-                    AI Quét
+                    Ước tính
                   </button>
                 )}
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-muted">Loại bữa</label>
-              <select value={mealType} onChange={(e) => setMealType(e.target.value)}>
+              <label htmlFor="food-meal-type" className="text-sm text-muted">Loại bữa</label>
+              <select id="food-meal-type" value={mealType} onChange={(e) => setMealType(e.target.value)}>
                 <option value="breakfast">Bữa sáng</option>
                 <option value="lunch">Bữa trưa</option>
                 <option value="dinner">Bữa tối</option>
@@ -1634,16 +1623,16 @@ export default function FoodLogView({
               disabled={isSaving || isAnalyzing}
             >
               {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-              Lưu
+              Lưu món ăn
             </button>
             <button type="button" className="btn btn-ghost text-xs" onClick={resetDraft}>
-              <X className="h-3.5 w-3.5" /> Xóa form
+              <X className="h-3.5 w-3.5" /> Xóa nội dung đang nhập
             </button>
           </div>
         </form>
       </section>
 
-      <section className="space-y-3">
+      <section id="nhat-ky-mon" className="space-y-3 scroll-mt-4">
         <h2 className="text-base font-semibold">Nhật ký món ăn ({logs.length})</h2>
 
         {logs.length === 0 && (

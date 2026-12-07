@@ -297,7 +297,12 @@ export default function WorkoutSession({
         {workout.exercises.length === 0 && (
           <div className="card text-center py-8">
             <p className="text-sm text-muted mb-3">Chưa có bài tập nào</p>
-            {!isFinished && (
+            {!isFinished && allExercises.length === 0 && (
+              <Link href="/exercises" className="btn btn-primary">
+                <Plus className="h-4 w-4" /> Tạo bài trong thư viện
+              </Link>
+            )}
+            {!isFinished && allExercises.length > 0 && (
               <button onClick={() => setShowAdd(true)} className="btn btn-primary">
                 <Plus className="h-4 w-4" /> Thêm bài tập đầu tiên
               </button>

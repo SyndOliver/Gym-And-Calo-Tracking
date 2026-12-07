@@ -11,6 +11,7 @@ const config: Config = {
     extend: {
       colors: {
         background: "rgb(var(--bg) / <alpha-value>)",
+        "card-hover": "rgb(var(--card-hover) / <alpha-value>)",
         surface: "rgb(var(--surface) / <alpha-value>)",
         card: "rgb(var(--card) / <alpha-value>)",
         border: "rgb(var(--border) / <alpha-value>)",

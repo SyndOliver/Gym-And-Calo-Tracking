@@ -1,6 +1,46 @@
 import Groq from "groq-sdk";
 import { ProxyAgent } from "undici";
 
+const DEFAULT_MODEL = "qwen/qwen3.8-27b";
+const RETIRED_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+
+async function completeJson(messages: Groq.Chat.ChatCompletionMessageParam[]) {
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) throw new Error("AI chưa được cấu hình. Bạn vẫn có thể nhập và lưu món ăn thủ công.");
+
+  const configuredModel = process.env.GROQ_MODEL?.trim();
+  const model = configuredModel && configuredModel !== RETIRED_MODEL ? configuredModel : DEFAULT_MODEL;
+  const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy;
+  const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
+  const groq = new Groq({
+    apiKey,
+    timeout: 30000,
+    maxRetries: 0,
+    ...(dispatcher && {
+      fetch: (input, init) => globalThis.fetch(input, { ...init, dispatcher } as RequestInit),
+    }),
+  });
+
+  try {
+    return await groq.chat.completions.create({
+      model,
+      messages,
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      ...(model === DEFAULT_MODEL ? { reasoning_effort: "none" } : {}),
+    });
+  } catch (error) {
+    if (error instanceof Groq.APIError) {
+      if (error.status === 401 || error.status === 403) throw new Error("Groq từ chối truy cập. Hãy kiểm tra API key và quyền truy cập model.");
+      if (error.status === 429) throw new Error("AI đang vượt giới hạn sử dụng. Hãy thử lại sau.");
+      if (error.status === 400 || error.status === 404) throw new Error("Groq không xử lý được yêu cầu. Hãy kiểm tra cấu hình model hoặc thử ảnh khác.");
+    }
+    throw new Error("Không kết nối được với dịch vụ AI. Vui lòng thử lại.");
+  } finally {
+    await dispatcher?.close();
+  }
+}
+
 export type FoodIngredient = {
   name: string;
   weightG: number;
@@ -90,31 +130,6 @@ export async function analyzeFoodImage(
   imageBase64: string,
   mimeType: string
 ): Promise<FoodAnalysisResult> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "GROQ_API_KEY chưa được cấu hình. Vui lòng thêm vào file .env"
-    );
-  }
-
-  const proxyUrl =
-    process.env.HTTPS_PROXY ||
-    process.env.HTTP_PROXY ||
-    process.env.https_proxy ||
-    process.env.http_proxy;
-
-  let fetchFn: typeof globalThis.fetch | undefined;
-  if (proxyUrl) {
-    const proxyAgent = new ProxyAgent(proxyUrl);
-    fetchFn = (input, init) =>
-      globalThis.fetch(input, {
-        ...(init ?? {}),
-        dispatcher: proxyAgent,
-      } as RequestInit);
-  }
-
-  const groq = new Groq({ apiKey, ...(fetchFn ? { fetch: fetchFn } : {}) });
-  const model = process.env.GROQ_MODEL ?? "meta-llama/llama-4-scout-17b-16e-instruct";
 
   const systemPrompt = `Bạn là chuyên gia dinh dưỡng chuyên phân tích thực phẩm Việt Nam và quốc tế từ ảnh.
 
@@ -211,34 +226,19 @@ Trả về DUY NHẤT một JSON object hợp lệ, KHÔNG có text, KHÔNG có 
   "healthyScore": 7.5
 }`;
 
-  let completion;
-  try {
-    completion = await groq.chat.completions.create({
-      model,
-      temperature: 0.2,
-      messages: [
-        { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            {
-              type: "image_url",
-              image_url: { url: `data:${mimeType};base64,${imageBase64}` },
-            },
-          ],
-        },
-      ],
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.toLowerCase().includes("fetch failed") || message.toLowerCase().includes("connect")) {
-      throw new Error(
-        "Không kết nối được đến Groq API. Vui lòng kiểm tra kết nối mạng và GROQ_API_KEY trong .env"
-      );
-    }
-    throw error;
-  }
+  const completion = await completeJson([
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: userPrompt },
+          {
+            type: "image_url",
+            image_url: { url: `data:${mimeType};base64,${imageBase64}` },
+          },
+        ],
+      },
+  ]);
 
   const text = (completion.choices[0]?.message?.content ?? "").trim();
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -282,31 +282,6 @@ Trả về DUY NHẤT một JSON object hợp lệ, KHÔNG có text, KHÔNG có 
 }
 
 export async function analyzeFoodText(foodName: string): Promise<FoodAnalysisResult> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "GROQ_API_KEY chưa được cấu hình. Vui lòng thêm vào file .env"
-    );
-  }
-
-  const proxyUrl =
-    process.env.HTTPS_PROXY ||
-    process.env.HTTP_PROXY ||
-    process.env.https_proxy ||
-    process.env.http_proxy;
-
-  let fetchFn: typeof globalThis.fetch | undefined;
-  if (proxyUrl) {
-    const proxyAgent = new ProxyAgent(proxyUrl);
-    fetchFn = (input, init) =>
-      globalThis.fetch(input, {
-        ...(init ?? {}),
-        dispatcher: proxyAgent,
-      } as RequestInit);
-  }
-
-  const groq = new Groq({ apiKey, ...(fetchFn ? { fetch: fetchFn } : {}) });
-  const model = process.env.GROQ_MODEL ?? "meta-llama/llama-4-scout-17b-16e-instruct";
 
   const systemPrompt = `Bạn là chuyên gia dinh dưỡng chuyên phân tích thực phẩm Việt Nam và quốc tế.
 Bạn cần phân tách món ăn được yêu cầu thành các thành phần cụ thể và ước lượng dinh dưỡng chi tiết.
@@ -368,25 +343,10 @@ Trả về DUY NHẤT một JSON object hợp lệ, KHÔNG có text, KHÔNG có 
   "healthyScore": 7.5
 }`;
 
-  let completion;
-  try {
-    completion = await groq.chat.completions.create({
-      model,
-      temperature: 0.2,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.toLowerCase().includes("fetch failed") || message.toLowerCase().includes("connect")) {
-      throw new Error(
-        "Không kết nối được đến Groq API. Vui lòng kiểm tra kết nối mạng và GROQ_API_KEY trong .env"
-      );
-    }
-    throw error;
-  }
+  const completion = await completeJson([
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+  ]);
 
   const text = (completion.choices[0]?.message?.content ?? "").trim();
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -442,24 +402,6 @@ export async function generateNutritionPlan(metrics: {
   muscle?: number | null;
   bmr?: number | null;
 }): Promise<NutritionPlanResult> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error("GROQ_API_KEY chưa được cấu hình");
-
-  const proxyUrl =
-    process.env.HTTPS_PROXY ||
-    process.env.HTTP_PROXY ||
-    process.env.https_proxy ||
-    process.env.http_proxy;
-
-  let fetchFn: typeof globalThis.fetch | undefined;
-  if (proxyUrl) {
-    const proxyAgent = new ProxyAgent(proxyUrl);
-    fetchFn = (input, init) =>
-      globalThis.fetch(input, { ...(init ?? {}), dispatcher: proxyAgent } as RequestInit);
-  }
-
-  const groq = new Groq({ apiKey, ...(fetchFn ? { fetch: fetchFn } : {}) });
-  const model = process.env.GROQ_MODEL ?? "meta-llama/llama-4-scout-17b-16e-instruct";
 
   // Calculate derived values if possible
   let bmi: number | null = null;
@@ -516,11 +458,7 @@ Trả về DUY NHẤT JSON hợp lệ, KHÔNG có markdown:
   }
 }`;
 
-  const completion = await groq.chat.completions.create({
-    model,
-    temperature: 0.3,
-    messages: [{ role: "user", content: prompt }],
-  });
+  const completion = await completeJson([{ role: "user", content: prompt }]);
 
   const text = (completion.choices[0]?.message?.content ?? "").trim();
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -565,24 +503,6 @@ export async function analyzeExerciseData(
   exerciseName: string,
   sessions: ExerciseSessionData[]
 ): Promise<ExerciseAnalysisResult> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error("GROQ_API_KEY chưa được cấu hình");
-
-  const proxyUrl =
-    process.env.HTTPS_PROXY ||
-    process.env.HTTP_PROXY ||
-    process.env.https_proxy ||
-    process.env.http_proxy;
-
-  let fetchFn: typeof globalThis.fetch | undefined;
-  if (proxyUrl) {
-    const proxyAgent = new ProxyAgent(proxyUrl);
-    fetchFn = (input, init) =>
-      globalThis.fetch(input, { ...(init ?? {}), dispatcher: proxyAgent } as RequestInit);
-  }
-
-  const groq = new Groq({ apiKey, ...(fetchFn ? { fetch: fetchFn } : {}) });
-  const model = process.env.GROQ_MODEL ?? "meta-llama/llama-4-scout-17b-16e-instruct";
 
   // Build data table for the prompt
   const dataTable = sessions
@@ -621,11 +541,7 @@ Trả về DUY NHẤT JSON hợp lệ, KHÔNG markdown, KHÔNG backtick:
   "warnings": ["..."]
 }`;
 
-  const completion = await groq.chat.completions.create({
-    model,
-    temperature: 0.3,
-    messages: [{ role: "user", content: prompt }],
-  });
+  const completion = await completeJson([{ role: "user", content: prompt }]);
 
   const text = (completion.choices[0]?.message?.content ?? "").trim();
   const jsonMatch = text.match(/\{[\s\S]*\}/);

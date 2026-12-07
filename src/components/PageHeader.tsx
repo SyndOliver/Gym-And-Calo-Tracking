@@ -23,11 +23,11 @@ export default function PageHeader({ title, subtitle, back, action, emoji }: Pro
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight leading-tight sm:text-3xl">
-            {emoji && <span className="text-2xl sm:text-3xl">{emoji}</span>}
+            {emoji && <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-xl">{emoji}</span>}
             <span className="truncate">{title}</span>
           </h1>
           {subtitle && (
-            <p className="mt-0.5 text-sm text-muted truncate">{subtitle}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-muted">{subtitle}</p>
           )}
         </div>
         {action && <div className="shrink-0">{action}</div>}

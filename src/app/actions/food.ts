@@ -1,6 +1,9 @@
 "use server";
 
+import type { Profile } from "@prisma/client";
+import { nutritionDay } from "@/lib/nutrition-date";
 import { prisma } from "@/lib/prisma";
+import { getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 import { analyzeFoodImage, analyzeFoodText, type FoodAnalysisResult } from "@/lib/gemini";
 
@@ -8,16 +11,20 @@ const MAX_CALORIES = 10000;
 const MAX_MACRO_GRAMS = 1000;
 const MAX_HEALTH_SCORE = 10;
 
-function parseFoodDate(input: string): Date {
-  // Keep local day stable when receiving yyyy-mm-dd from date input.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
-    return new Date(`${input}T12:00:00`);
-  }
-  const parsed = new Date(input);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error("Ngày không hợp lệ");
-  }
-  return parsed;
+function requireNutritionDay(input: string) {
+  const day = nutritionDay(input);
+  if (!day) throw new Error("Ngày không hợp lệ");
+  return day;
+}
+
+async function storedGoalDate(profile: Profile, input: string) {
+  const { start, end, noon } = requireNutritionDay(input);
+  const existing = await prisma.nutritionGoal.findFirst({
+    where: { profile, date: { gte: start, lt: end } },
+    orderBy: { date: "asc" },
+    select: { date: true },
+  });
+  return existing?.date ?? noon;
 }
 
 function sanitizeNutritionValue(
@@ -87,6 +94,7 @@ export async function addFoodLog(data: {
 
   const log = await prisma.foodLog.create({
     data: {
+      profile: await getProfile(),
       name,
       servingDescription: data.servingDescription?.trim() || null,
       calories: sanitizeNutritionValue(data.calories, "Calories", MAX_CALORIES),
@@ -97,18 +105,20 @@ export async function addFoodLog(data: {
       healthyScore: sanitizeNutritionValue(data.healthyScore, "Healthy score", MAX_HEALTH_SCORE),
       mealType: data.mealType ?? "other",
       notes: data.notes?.trim() || null,
-      date: parseFoodDate(data.date),
+      date: requireNutritionDay(data.date).noon,
     },
   });
   revalidatePath("/food");
   revalidatePath("/stats");
+  revalidatePath("/calendar");
   return log;
 }
 
 export async function deleteFoodLog(id: string) {
-  await prisma.foodLog.delete({ where: { id } });
+  await prisma.foodLog.delete({ where: { id, profile: await getProfile() } });
   revalidatePath("/food");
   revalidatePath("/stats");
+  revalidatePath("/calendar");
 }
 
 export async function saveNutritionGoal(data: {
@@ -120,7 +130,8 @@ export async function saveNutritionGoal(data: {
   fiber?: number;
   waterGoalMl?: number;
 }) {
-  const date = parseFoodDate(data.date);
+  const profile = await getProfile();
+  const date = await storedGoalDate(profile, data.date);
 
   const MAX_WATER_ML = 10000;
   const waterGoalMl =
@@ -138,13 +149,14 @@ export async function saveNutritionGoal(data: {
   };
 
   const goal = await prisma.nutritionGoal.upsert({
-    where: { date },
-    create: { date, ...fields },
+    where: { profile_date: { profile, date } },
+    create: { profile, date, ...fields },
     update: fields,
   });
 
   revalidatePath("/food");
   revalidatePath("/stats");
+  revalidatePath("/calendar");
   return goal;
 }
 
@@ -153,38 +165,31 @@ export async function logWater(date: string, ml: number) {
     throw new Error("Lượng nước không hợp lệ");
   }
   const delta = Math.round(ml);
-  if (delta === 0) return;
-  const parsedDate = parseFoodDate(date);
-
-  const existing = await prisma.nutritionGoal.findFirst({
-    where: {
-      date: {
-        gte: new Date(parsedDate.toDateString()),
-        lt: new Date(new Date(parsedDate.toDateString()).getTime() + 86400000),
-      },
-    },
+  const profile = await getProfile();
+  const goalDate = await storedGoalDate(profile, date);
+  const waterLogMl = await prisma.$transaction(async (tx) => {
+    const goal = await tx.nutritionGoal.upsert({
+      where: { profile_date: { profile, date: goalDate } },
+      create: { profile, date: goalDate, waterLogMl: 0 },
+      update: { date: goalDate },
+      select: { id: true },
+    });
+    const [updated] = await tx.$queryRaw<{ waterLogMl: number }[]>`
+      UPDATE "NutritionGoal"
+      SET "waterLogMl" = LEAST(10000, GREATEST(0, COALESCE("waterLogMl", 0) + ${delta})),
+          "updatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+      WHERE id = ${goal.id}
+      RETURNING "waterLogMl"
+    `;
+    return updated.waterLogMl;
   });
 
-  if (existing) {
-    const newWater = Math.max(0, (existing.waterLogMl ?? 0) + delta);
-    await prisma.nutritionGoal.update({
-      where: { id: existing.id },
-      data: { waterLogMl: Math.min(newWater, 10000) },
-    });
-  } else {
-    await prisma.nutritionGoal.create({
-      data: {
-        date: parsedDate,
-        waterLogMl: Math.min(Math.max(0, delta), 10000),
-      },
-    });
-  }
-
   revalidatePath("/food");
+  return waterLogMl;
 }
 
 export async function getNutritionGoalTemplates() {
-  const templates = await prisma.nutritionGoalTemplate.findMany();
+  const templates = await prisma.nutritionGoalTemplate.findMany({ where: { profile: await getProfile() } });
   return templates;
 }
 
@@ -213,9 +218,10 @@ export async function saveNutritionGoalTemplate(data: {
         : 2000,
   };
 
+  const profile = await getProfile();
   const tpl = await prisma.nutritionGoalTemplate.upsert({
-    where: { type: data.type },
-    create: { type: data.type, ...fields },
+    where: { profile_type: { profile, type: data.type } },
+    create: { profile, type: data.type, ...fields },
     update: fields,
   });
 
@@ -227,12 +233,13 @@ export async function saveCaloriesOut(date: string, caloriesOut: number) {
   if (!Number.isFinite(caloriesOut) || caloriesOut < 0 || caloriesOut > 20000) {
     throw new Error("Calories tiêu thụ không hợp lệ");
   }
-  const parsedDate = parseFoodDate(date);
+  const profile = await getProfile();
+  const parsedDate = await storedGoalDate(profile, date);
   const value = Math.round(caloriesOut);
 
   await prisma.nutritionGoal.upsert({
-    where: { date: parsedDate },
-    create: { date: parsedDate, caloriesOut: value },
+    where: { profile_date: { profile, date: parsedDate } },
+    create: { profile, date: parsedDate, caloriesOut: value },
     update: { caloriesOut: value },
   });
 
@@ -257,6 +264,7 @@ export async function addFavoriteMeal(data: {
 
   const meal = await prisma.favoriteMeal.create({
     data: {
+      profile: await getProfile(),
       name,
       servingDescription: data.servingDescription?.trim() || null,
       calories: sanitizeNutritionValue(data.calories, "Calories", MAX_CALORIES),
@@ -272,6 +280,6 @@ export async function addFavoriteMeal(data: {
 }
 
 export async function deleteFavoriteMeal(id: string) {
-  await prisma.favoriteMeal.delete({ where: { id } });
+  await prisma.favoriteMeal.delete({ where: { id, profile: await getProfile() } });
   revalidatePath("/food");
 }
