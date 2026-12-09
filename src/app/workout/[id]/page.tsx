@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import { getPreviousSetsMap } from "@/app/actions/workout";
 import WorkoutSession from "@/components/WorkoutSession";
 
@@ -23,7 +23,10 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         },
       },
     }),
-    prisma.exercise.findMany({ where: { profile }, orderBy: [{ muscleGroup: "asc" }, { name: "asc" }] }),
+    prisma.exercise.findMany({
+      where: exerciseCatalogWhere(profile),
+      orderBy: [{ muscleGroup: "asc" }, { name: "asc" }],
+    }),
   ]);
 
   if (!workout) notFound();

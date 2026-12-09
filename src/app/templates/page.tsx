@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import TemplatesView from "@/components/TemplatesView";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,10 @@ export default async function TemplatesPage() {
         },
       },
     }),
-    prisma.exercise.findMany({ where: { profile }, orderBy: [{ muscleGroup: "asc" }, { name: "asc" }] }),
+    prisma.exercise.findMany({
+      where: exerciseCatalogWhere(profile),
+      orderBy: [{ muscleGroup: "asc" }, { name: "asc" }],
+    }),
   ]);
 
   return <TemplatesView templates={templates} exercises={exercises} />;

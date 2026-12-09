@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Profile } from "@prisma/client";
 import { useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Trash2, X, PlayCircle, ChevronRight } from "lucide-react";
@@ -17,9 +18,10 @@ type Exercise = {
   equipment: string | null;
   videoUrl: string | null;
   isCustom: boolean;
+  profile: Profile;
 };
 
-export default function ExerciseLibrary({ exercises }: { exercises: Exercise[] }) {
+export default function ExerciseLibrary({ exercises, profile }: { exercises: Exercise[]; profile: Profile }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [q, setQ] = useState("");
@@ -170,7 +172,7 @@ export default function ExerciseLibrary({ exercises }: { exercises: Exercise[] }
                       </div>
                       <ChevronRight className="h-4 w-4 text-muted shrink-0" />
                     </Link>
-                    {e.isCustom && (
+                    {e.isCustom && e.profile === profile && (
                       <button
                         onClick={() => handleDelete(e.id, e.name)}
                         className="btn btn-ghost btn-icon !text-muted hover:!text-danger mr-1"

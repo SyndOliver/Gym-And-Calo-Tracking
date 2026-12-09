@@ -12,7 +12,7 @@
 - 📅 **Lịch tập** - Xem lịch theo tháng, hiển thị nhóm cơ tập từng ngày
 - ⚖️ **Body metrics** - Theo dõi cân nặng, body fat, số đo cơ thể + biểu đồ tiến triển
 - 🍽️ **Dinh dưỡng** - Ghi món ăn, theo dõi calo, macro và lượng nước. Nhập tay hoặc dùng AI để ước tính từ tên món hay ảnh.
-- 👥 **Hai hồ sơ** - Chuyển Admin 1 và Admin 2 ở đầu trang. Dữ liệu hiện có thuộc Admin 1. Admin 2 bắt đầu với thư viện và nhật ký trống.
+- 👥 **Hai hồ sơ** - Chuyển Admin 1 và Admin 2 ở đầu trang. Admin 2 có thể dùng các bài trong thư viện của Admin 1 để tạo mẫu và ghi buổi tập. Mỗi hồ sơ có mẫu buổi tập, lịch sử tập và nhật ký dinh dưỡng riêng.
 - 🔥 **Streak** - Đếm chuỗi ngày tập liên tiếp
 - 📱 **Mobile-first** - Tối ưu cho điện thoại, có thể cài như app (PWA)
 - 🌙 **Dark mode** - Giao diện tối hiện đại

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 
 export async function startEmptyWorkout(name?: string) {
@@ -117,10 +117,13 @@ export async function addExerciseToWorkout(
   const profile = await getProfile();
   const [workout, exercise, count] = await Promise.all([
     prisma.workout.findUnique({ where: { id: workoutId, profile }, select: { id: true } }),
-    prisma.exercise.findUnique({ where: { id: exerciseId, profile }, select: { id: true } }),
+    prisma.exercise.findUnique({
+      where: { id: exerciseId, ...exerciseCatalogWhere(profile) },
+      select: { id: true },
+    }),
     prisma.workoutExercise.count({ where: { workoutId, workout: { profile } } }),
   ]);
-  if (!workout || !exercise) throw new Error("Buổi tập hoặc bài tập không thuộc hồ sơ này");
+  if (!workout || !exercise) throw new Error("Không tìm thấy buổi tập hoặc bài tập trong hồ sơ này");
 
   // Lấy dữ liệu buổi trước để gợi ý số set + kg/reps
   const previousDataMap = await getLastWorkoutData([exerciseId], profile);

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 
 export async function createTemplate(data: {
@@ -74,6 +74,8 @@ export async function updateTemplate(
 }
 
 async function checkTemplateExercises(profile: Awaited<ReturnType<typeof getProfile>>, ids: string[]) {
-  const count = await prisma.exercise.count({ where: { profile, id: { in: ids } } });
-  if (count !== new Set(ids).size) throw new Error("Có bài tập không thuộc hồ sơ này");
+  const count = await prisma.exercise.count({
+    where: { ...exerciseCatalogWhere(profile), id: { in: ids } },
+  });
+  if (count !== new Set(ids).size) throw new Error("Có bài tập không khả dụng trong thư viện");
 }

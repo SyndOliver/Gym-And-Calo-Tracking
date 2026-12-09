@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import ExerciseDetail from "@/components/ExerciseDetail";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function ExerciseDetailPage({
   const { id } = await params;
   const profile = await getProfile();
 
-  const exercise = await prisma.exercise.findUnique({ where: { id, profile } });
+  const exercise = await prisma.exercise.findUnique({ where: { id, ...exerciseCatalogWhere(profile) } });
   if (!exercise) notFound();
 
   // Get all sets for this exercise to compute history
@@ -31,5 +31,5 @@ export default async function ExerciseDetailPage({
     },
   });
 
-  return <ExerciseDetail exercise={exercise} sets={sets} />;
+  return <ExerciseDetail exercise={exercise} sets={sets} canEdit={exercise.profile === profile} />;
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
+import { exerciseCatalogWhere, getProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
 
 export async function createExercise(data: {
@@ -55,7 +55,7 @@ export async function analyzeExerciseProgress(exerciseId: string) {
   const { analyzeExerciseData } = await import("@/lib/gemini");
 
   const exercise = await prisma.exercise.findUnique({
-    where: { id: exerciseId, profile },
+    where: { id: exerciseId, ...exerciseCatalogWhere(profile) },
     select: { name: true },
   });
   if (!exercise) throw new Error("Bài tập không tồn tại");

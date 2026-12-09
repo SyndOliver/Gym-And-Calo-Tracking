@@ -78,9 +78,11 @@ type Tab = "progress" | "history";
 export default function ExerciseDetail({
   exercise,
   sets,
+  canEdit,
 }: {
   exercise: Exercise;
   sets: Set[];
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -187,7 +189,7 @@ export default function ExerciseDetail({
         }
         back={{ href: "/exercises", label: "Thư viện" }}
         action={
-          <button
+          canEdit && <button
             onClick={() => setEditing(true)}
             className="btn btn-ghost btn-icon"
             title="Sửa"
@@ -477,7 +479,7 @@ export default function ExerciseDetail({
         </div>
       )}
 
-      {exercise.isCustom && (
+      {canEdit && exercise.isCustom && (
         <button onClick={handleDelete} className="btn btn-danger w-full">
           <Trash2 className="h-4 w-4" /> Xoá bài tập
         </button>
